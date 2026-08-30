@@ -1,25 +1,27 @@
-from flask import Flask, request, jsonify
-import subprocess
+from flask import Flask, jsonify
+import threading
+from cv_attendance import track_attendance
 
 app = Flask(__name__)
 
-@app.route('/run_code1', methods=['POST'])
-def run_code1():
-    # Run the first Python script
+@app.route('/api/start-attendance', methods=['POST'])
+def start_attendance():
+    """
+    API Endpoint to trigger the Computer Vision attendance tracker.
+    Runs in a background thread so it doesn't block the Flask server.
+    """
     try:
-        subprocess.run(['python', 'code1.py'])
-        return jsonify({"message": "Code 1 executed successfully!"})
+        thread = threading.Thread(target=track_attendance)
+        thread.daemon = True
+        thread.start()
+        return jsonify({"message": "Computer Vision Attendance Tracking started successfully!"})
     except Exception as e:
-        return jsonify({"error": str(e)})
+        return jsonify({"error": str(e)}), 500
 
-@app.route('/run_code2', methods=['POST'])
-def run_code2():
-    # Run the second Python script
-    try:
-        subprocess.run(['python', 'code2.py'])
-        return jsonify({"message": "Code 2 executed successfully!"})
-    except Exception as e:
-        return jsonify({"error": str(e)})
+@app.route('/api/status', methods=['GET'])
+def status():
+    return jsonify({"status": "Online", "module": "AI Classroom Analytics System"})
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    print("Starting AI Classroom Analytics Backend...")
+    app.run(host='0.0.0.0', port=5000, debug=True)

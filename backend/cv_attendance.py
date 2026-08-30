@@ -56,6 +56,6 @@ def track_attendance(video_source=0):
     cv2.destroyAllWindows()
 
 if __name__ == "__main__":
-    # Note: Ensure opencv-python is installed (pip install opencv-python)
+    # Note: Ensure opencv-python is installed (pip install -r ../requirements.txt)
     print("Initializing Camera...")
-    # track_attendance() # Uncomment to run locally
+    track_attendance()
