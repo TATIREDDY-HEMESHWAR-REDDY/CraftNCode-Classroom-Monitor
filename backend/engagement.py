@@ -1,6 +1,8 @@
-import speech_recognition as sr
+import re
 import time
+
 import matplotlib.pyplot as plt
+import speech_recognition as sr
 
 # Initialize recognizer
 recognizer = sr.Recognizer()
@@ -13,6 +15,8 @@ def recognize_speech_from_microphone():
         try:
             audio = recognizer.listen(source, timeout=5)
             return recognizer.recognize_google(audio)
+        except sr.WaitTimeoutError:
+            return None  # nobody spoke within the timeout
         except sr.UnknownValueError:
             print("Could not understand audio.")
             return None
@@ -28,11 +32,21 @@ question_keywords = ["what", "how", "can", "is", "do", "answer", "the question i
 start_keywords = ["class started"]
 end_interaction_keywords = ["ok ended"]
 end_class_keywords = ["class ended"]
-attentive_keywords = ["i didn’t understand", "can you explain", "could you clarify", "what do you mean", "i have a question"]
+attentive_keywords = ["i didn't understand", "i didn’t understand", "can you explain", "could you clarify", "what do you mean", "i have a question"]
 
-# Function to check if text contains any keyword from a list
+ENGAGEMENT_THRESHOLD = 7   # seconds: a reply faster than this is HIGH engagement
+RESPONSE_TIMEOUT = 30      # seconds to wait for any reply before marking it LOW
+
+
+# Function to check if text contains any keyword from a list.
+# Whole words/phrases only: "is" must not match "this".
 def contains_keyword(text, keywords):
-    return any(keyword in text.lower() for keyword in keywords)
+    text = text.lower()
+    return any(re.search(r"\b" + re.escape(keyword) + r"\b", text) for keyword in keywords)
+
+
+def classify_response(response_time, threshold=ENGAGEMENT_THRESHOLD):
+    return "HIGH" if response_time < threshold else "LOW"
 
 # Main function to run the engagement detection program
 def detect_engagement():
@@ -47,8 +61,8 @@ def detect_engagement():
 
     engagement_data = []
     times = []
-    attentive_times = []  # List to track times when students ask for clarification
-    engagement_threshold = 7  # seconds
+    attentive_times = []  # Interaction numbers where a student asked for clarification
+    engagement_threshold = ENGAGEMENT_THRESHOLD
 
     # Loop to track interactions
     while True:
@@ -65,21 +79,21 @@ def detect_engagement():
             print("Teacher asked a question.")
             question_time = time.time()
 
-            # Wait for a student response
-            while True:
-                response_text = recognize_speech_from_microphone()
-                if response_text:
+            # Wait for a student response (gives up after RESPONSE_TIMEOUT seconds)
+            response_time = None
+            while time.time() - question_time < RESPONSE_TIMEOUT:
+                if recognize_speech_from_microphone():
                     response_time = time.time() - question_time
-                    times.append(response_time)  # Store time difference
-
-                    # Determine engagement level
-                    if response_time < engagement_threshold:
-                        engagement_data.append("HIGH")
-                        print("Student engagement is HIGH.")
-                    else:
-                        engagement_data.append("LOW")
-                        print("Student engagement is LOW.")
                     break
+            if response_time is None:
+                response_time = float(RESPONSE_TIMEOUT)
+                print("No response.")
+            times.append(response_time)  # Store time difference
+
+            # Determine engagement level
+            level = classify_response(response_time, engagement_threshold)
+            engagement_data.append(level)
+            print(f"Student engagement is {level}.")
 
             # Wait for "ok ended" to reset and listen for the next question or end the interaction
             while True:
@@ -97,7 +111,7 @@ def detect_engagement():
                 clarification_text = recognize_speech_from_microphone()
                 if clarification_text and contains_keyword(clarification_text, attentive_keywords):
                     print("Student is attentive.")
-                    attentive_times.append(time.time())  # Mark the time when student asks for clarification
+                    attentive_times.append(len(times))  # Mark which interaction it happened in
                     clarification_received = True  # Exit the loop after a clarification is heard
 
             # After handling clarifications, return to waiting for the next teacher question
@@ -108,9 +122,10 @@ def detect_engagement():
     plot_engagement_graph(times, engagement_data, attentive_times, engagement_threshold)
 
 # Plotting function to show engagement over time
-def plot_engagement_graph(times, engagement_data, attentive_times, threshold):
-    # Convert engagement data to numerical values for plotting
-    engagement_numeric = [1 if level == "HIGH" else 0 for level in engagement_data]
+def plot_engagement_graph(times, engagement_data, attentive_times, threshold, save_path="engagement_report.png", show=True):
+    if not times:
+        print("No interactions recorded, nothing to plot.")
+        return None
 
     # Create the plot
     plt.figure(figsize=(10, 6))
@@ -119,12 +134,10 @@ def plot_engagement_graph(times, engagement_data, attentive_times, threshold):
     # Add a threshold line at 7 seconds
     plt.axhline(y=threshold, color='r', linestyle='--', label="Engagement Threshold (7s)")
 
-    # Plot the attentive moments with green dots
-    if attentive_times:
-        # Match attentive times with the response times
-        for attentive_time in attentive_times:
-            closest_time_index = min(range(len(times)), key=lambda i: abs(times[i] - attentive_time))
-            plt.scatter(closest_time_index + 1, times[closest_time_index], color='green', zorder=5, label="Attentive (Clarifications)")
+    # Plot the attentive moments with green dots (one legend entry)
+    for n, interaction in enumerate(attentive_times):
+        plt.scatter(interaction, times[interaction - 1], color='green', s=80, zorder=5,
+                    label="Attentive (Clarifications)" if n == 0 else None)
 
     # Annotate each point with engagement status
     for i, (response_time, engagement) in enumerate(zip(times, engagement_data), start=1):
@@ -134,10 +147,14 @@ def plot_engagement_graph(times, engagement_data, attentive_times, threshold):
     plt.title("Student Engagement and Attentiveness Over Class Interactions", fontsize=16)
     plt.xlabel("Interaction Count", fontsize=12)
     plt.ylabel("Response Time (seconds)", fontsize=12)
-    plt.ylim(0, max(times) + 1)
+    plt.ylim(0, max(max(times), threshold) + 1)
     plt.legend()
     plt.grid(True)
-    plt.show()
+    plt.savefig(save_path, bbox_inches="tight")
+    if show:
+        plt.show()
+    plt.close()
+    return save_path
 
 if __name__ == "__main__":
     detect_engagement()

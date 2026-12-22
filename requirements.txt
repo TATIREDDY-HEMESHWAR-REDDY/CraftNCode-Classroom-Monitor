@@ -1,5 +1,8 @@
-Flask==2.3.2
-opencv-contrib-python==4.8.0.76
-SpeechRecognition==3.10.0
-matplotlib==3.7.2
-pyaudio==0.2.13
+Flask==3.1.3
+flask-cors==6.0.5
+opencv-contrib-python==5.1.0.95   # contrib build has cv2.face (LBPH); use -headless on servers
+numpy==2.5.5
+SpeechRecognition==3.18.0
+pyaudio==0.2.14                    # microphone access; needs portaudio (apt install portaudio19-dev)
+matplotlib==3.11.2
+pytest==9.2.0

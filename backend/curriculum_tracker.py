@@ -15,9 +15,6 @@ curriculum = {
     }
 }
 
-# Initialize Speech Recognition
-recognizer = sr.Recognizer()
-
 # Function to preprocess speech text using regular expressions
 def preprocess_text(text):
     text = text.lower()  # Convert to lowercase for case-insensitive matching
@@ -25,21 +22,19 @@ def preprocess_text(text):
 
 # Function to analyze speech and detect curriculum adherence
 def analyze_speech_for_curriculum_adherence(audio_text):
-    cleaned_text = preprocess_text(audio_text)
+    cleaned_text = " " + " ".join(preprocess_text(audio_text)) + " "
     covered_subtopics = set()
 
-    # Check if the subtopics in the curriculum appear in the speech
+    # A subtopic counts only if the whole phrase was said ("for loop", not just "for")
     for topic, details in curriculum.items():
-        subtopics = details["subtopics"]
-        for subtopic in subtopics:
-            # Match subtopics as phrases using word matching
-            if any(word in cleaned_text for word in subtopic.split()):
+        for subtopic in details["subtopics"]:
+            if f" {subtopic} " in cleaned_text:
                 covered_subtopics.add(subtopic)
 
-    return list(covered_subtopics)  # Return as a list of unique subtopics
+    return sorted(covered_subtopics)  # Return as a list of unique subtopics
 
 # Function to generate a pie chart for curriculum completion including subtopics
-def generate_pie_chart(covered_subtopics):
+def generate_pie_chart(covered_subtopics, save_path="curriculum_report.png", show=True):
     # Flatten the curriculum into a list of all subtopics
     all_subtopics = [sub for details in curriculum.values() for sub in details["subtopics"]]
     
@@ -75,7 +70,11 @@ def generate_pie_chart(covered_subtopics):
     for i, detail in enumerate(pending_details):
         plt.text(0, -1.3 - (i * 0.1), detail, ha='center', fontsize=9)
 
-    plt.show()
+    plt.savefig(save_path, bbox_inches="tight")
+    if show:
+        plt.show()
+    plt.close()
+    return pending_details
 
 # Class for continuous speech recognition
 class ContinuousSpeechRecognition:
@@ -103,19 +102,22 @@ class ContinuousSpeechRecognition:
                     # Collect the recognized text
                     self.all_collected_text.append(text)
 
+                except sr.WaitTimeoutError:
+                    continue  # silence, keep listening
                 except sr.UnknownValueError:
                     print("Sorry, I did not understand that. Please try again.")
                 except sr.RequestError as e:
                     print(f"Could not request results from Google Speech Recognition service; {e}")
                 except Exception as e:
-                    print(f"An error occurred: { e}")
+                    print(f"An error occurred: {e}")
 
-    def generate_final_report(self):
+    def generate_final_report(self, show=True):
         # Combine all collected text into a single string
         final_text = " ".join(self.all_collected_text)
         covered_subtopics = analyze_speech_for_curriculum_adherence(final_text)
         print(f"Final Covered Subtopics: {covered_subtopics}")
-        generate_pie_chart(covered_subtopics)
+        generate_pie_chart(covered_subtopics, show=show)
+        return covered_subtopics
 
 if __name__ == "__main__":
     recognizer = ContinuousSpeechRecognition()

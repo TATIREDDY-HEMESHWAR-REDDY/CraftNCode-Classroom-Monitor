@@ -6,3 +6,11 @@ venv/
 .venv/
 __pycache__/
 .DS_Store
+
+# runtime output
+offline_attendance_log.txt
+trained_student_lbph_model.yml
+trained_student_labels.txt
+*_report.png
+faces/
+build/
